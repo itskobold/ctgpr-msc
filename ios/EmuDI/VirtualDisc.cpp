@@ -8,7 +8,7 @@
 
 // Only one disc exists, and these are too big for the system heap.
 static u8 s_raw[VirtualDisc::SectorSize] ATTRIBUTE_ALIGN(32);
-static u8 s_cache[3][VirtualDisc::SectorDataSize] ATTRIBUTE_ALIGN(32);
+static u8 s_cache[2][VirtualDisc::SectorDataSize] ATTRIBUTE_ALIGN(32);
 
 static constexpr u32 WiiDiscMagic = 0x5D1C9EA3;
 
@@ -24,6 +24,8 @@ static const u8 CommonKeys[2][16] ATTRIBUTE_ALIGN(32) = {
     {0x63, 0xB8, 0x2B, 0xB4, 0xF4, 0x61, 0x4E, 0x2E, 0x13, 0xF2, 0xFE, 0xFB,
      0xBA, 0x4C, 0x9B, 0x7E},
 };
+
+static_assert(sizeof(s_cache) / sizeof(s_cache[0]) == 2);
 
 bool VirtualDisc::ReadRaw(void* out, u64 offset, u32 length)
 {

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "DeviceMgr.hpp"
+#include "ReadAhead.hpp"
 #include <CTGP/Blob.hpp>
 #include <Debug/Log.hpp>
 #include <Disk/SDCard.hpp>
@@ -147,8 +148,18 @@ static constexpr u32 SDCardTries = 5;
 
 u32 g_sdCardRetries = 0;
 
+static u8 s_readAheadBuffer[ReadAhead::BufferSectors * ReadAhead::SectorSize]
+    ATTRIBUTE_ALIGN(32);
+static ReadAhead s_readAhead(s_readAheadBuffer);
+
+static bool ReadSDCard(u32 sector, u32 count, void* data)
+{
+    return SDCard::ReadSectors(sector, count, data) == IOSError::OK;
+}
+
 static void RecoverSDCard(u32 failedTry)
 {
+    s_readAhead.Invalidate();
     g_sdCardRetries++;
     if (!SDCard::IsInserted())
         return;
@@ -171,6 +182,13 @@ bool DeviceMgr::DeviceRead(u32 devId, void* data, u32 sector, u32 count)
     if (std::holds_alternative<SDCard>(dev->disk)) {
         s32 ret = IOSError::OK;
         dev->mutex.lock();
+        if (aligned(data, 4) &&
+            s_readAhead.Read(sector, count, data, ReadSDCard)) {
+            dev->mutex.unlock();
+            // The PowerPC may be the one waiting for this
+            IOS_FlushDCache(data, count * ReadAhead::SectorSize);
+            return true;
+        }
         for (u32 i = 0; i < SDCardTries; i++) {
             ret = SDCard::ReadSectors(sector, count, data);
             if (ret == IOSError::OK)
@@ -227,6 +245,7 @@ bool DeviceMgr::DeviceWrite(u32 devId, const void* data, u32 sector, u32 count)
     if (std::holds_alternative<SDCard>(dev->disk)) {
         s32 ret = IOSError::OK;
         dev->mutex.lock();
+        s_readAhead.Invalidate();
         for (u32 i = 0; i < SDCardTries; i++) {
             ret = SDCard::WriteSectors(sector, count, data);
             if (ret == IOSError::OK)
@@ -539,6 +558,12 @@ void DeviceMgr::UpdateHandle(u32 devId)
 #endif
 
         PRINT(IOS_DevMgr, INFO, "Unmount device %d", devId);
+
+        if (std::holds_alternative<SDCard>(dev->disk)) {
+            dev->mutex.lock();
+            s_readAhead.Invalidate();
+            dev->mutex.unlock();
+        }
 
         dev->error = false;
         dev->mounted = false;

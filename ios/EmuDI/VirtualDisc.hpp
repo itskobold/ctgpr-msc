@@ -80,7 +80,7 @@ public:
     }
 
 private:
-    static constexpr u32 CacheCount = 3;
+    static constexpr u32 CacheCount = 2;
 
     const u8* GetSector(u32 sector);
 

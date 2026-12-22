@@ -598,7 +598,6 @@ s32 ThreadEntry(void* arg)
         static u32 logCount = 0;
         if (isIoctlv && logCount < 200) {
             logCount++;
-            DiscLog::Flush();
             DiscLog::Print("ES 0x%02x: %d", unsigned(esCmd), int(ret));
         }
         if (req->cmd != IOS::Command::Ioctlv ||
