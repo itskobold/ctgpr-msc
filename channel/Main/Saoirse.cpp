@@ -14,6 +14,7 @@
 #include <System/Util.h>
 #include <UI/BasicUI.hpp>
 #include <UI/Input.hpp>
+#include <cstdlib>
 #include <cstring>
 #include <stdio.h>
 #include <unistd.h>
@@ -202,6 +203,7 @@ void TestDirectOpen()
 {
 }
 
+#include "../../boot/bootargs.h"
 #include "../../boot/sections.h"
 
 u32 totalDolSize = 0;
@@ -248,6 +250,25 @@ void MakeDOLForInstaller(SectionSaveStruct* sections)
     dol->dol_entry_point = 0x80003400;
 }
 
+// An IOS58 with a cIOS's modules in slot 58 may not be able to load ours.
+// Friivolution keeps a clean IOS58 in slot 200 for the same reason, so use that
+// if it's there.
+static void ReloadBaseIOS()
+{
+    constexpr u32 CleanIOS = 200;
+    constexpr u16 IOS58Revision = 6176;
+
+    u32 viewSize = 0;
+    if (ES_GetTMDViewSize(0x0000000100000000 | CleanIOS, &viewSize) >= 0 &&
+        IOS_ReloadIOS(CleanIOS) >= 0) {
+        if (IOS_GetRevision() == IOS58Revision)
+            return;
+    }
+
+    if (IOS_ReloadIOS(58) < 0)
+        abort();
+}
+
 s32 main([[maybe_unused]] s32 argc, [[maybe_unused]] char** argv)
 {
     // Properly handle PI errors
@@ -266,9 +287,7 @@ s32 main([[maybe_unused]] s32 argc, [[maybe_unused]] char** argv)
     // WiiUEnableHoldPower();
 
     LaunchState::Get()->Error.available = true;
-    if (IOS_ReloadIOS(58) < 0) {
-        abort();
-    }
+    ReloadBaseIOS();
 
 #ifndef DISABLE_UI
     Input::sInstance = new Input();
@@ -293,6 +312,13 @@ s32 main([[maybe_unused]] s32 argc, [[maybe_unused]] char** argv)
 
     // Launch Saoirse IOS
     IOSBoot::LaunchSaoirseIOS();
+
+    const BootArgs* bootArgs = reinterpret_cast<BootArgs*>(BOOT_ARGS_ADDR);
+    if (bootArgs->magic == BOOT_ARGS_MAGIC) {
+        if (!IOSBoot::IPCLog::sInstance->setDiscImage(bootArgs->discImage)) {
+            PRINT(Core, WARN, "Not a disc image path, using the drive");
+        }
+    }
 
     PRINT(Core, INFO, "Send start game IOS request!");
     IOSBoot::IPCLog::sInstance->startGameIOS(dolData, totalDolSize);

@@ -30,6 +30,10 @@ public:
         return m_eventCount;
     }
 
+    // Use a disc image instead of the disc drive. Must be sent before
+    // startGameIOS. Returns false if IOS can't use the path.
+    bool setDiscImage(const char* path);
+
     void startGameIOS(void* dolData, u32 dolSize);
 
     void setEventWaitingQueue(Queue<u32>* queue, int count)
@@ -49,6 +53,8 @@ protected:
     int m_eventCount = 0;
     Queue<u32>* m_eventQueue;
     int m_triggerEventCount = -1;
+    // Parts of IOS that report when they're ready
+    int m_readyEventCount = 5;
 
     Thread m_thread;
 };

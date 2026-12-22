@@ -6,6 +6,7 @@
 #include "EmuSDIO.hpp"
 #include <Debug/Log.hpp>
 #include <Disk/DeviceMgr.hpp>
+#include <EmuDI/DiscLog.hpp>
 #include <IOS/IPCLog.hpp>
 #include <System/OS.hpp>
 
@@ -205,10 +206,11 @@ static s32 ExecuteCommand(SDIORequest req, void* rwBuffer, u32 rwBufferLen,
             return RET_FAIL;
         }
 
-        if (!DeviceMgr::sInstance->DeviceRead(EmuSDIO::g_emuDevId, rwBuffer,
-                                              req.arg, req.blkCnt)) {
+        const bool ok = DeviceMgr::sInstance->DeviceRead(
+            EmuSDIO::g_emuDevId, rwBuffer, req.arg, req.blkCnt);
+        DiscLog::NoteTransfer(false, req.arg, req.blkCnt, ok);
+        if (!ok)
             return RET_FAIL;
-        }
 
         return WriteWordOutCmd(out, outLen, 0x900);
     }
@@ -228,10 +230,11 @@ static s32 ExecuteCommand(SDIORequest req, void* rwBuffer, u32 rwBufferLen,
             return RET_FAIL;
         }
 
-        if (!DeviceMgr::sInstance->DeviceWrite(EmuSDIO::g_emuDevId, rwBuffer,
-                                               req.arg, req.blkCnt)) {
+        const bool ok = DeviceMgr::sInstance->DeviceWrite(
+            EmuSDIO::g_emuDevId, rwBuffer, req.arg, req.blkCnt);
+        DiscLog::NoteTransfer(true, req.arg, req.blkCnt, ok);
+        if (!ok)
             return RET_FAIL;
-        }
 
         return WriteWordOutCmd(out, outLen, 0x900);
     }
@@ -369,6 +372,20 @@ s32 EmuSDIO::ThreadEntry([[maybe_unused]] void* arg)
     IPCLog::sInstance->Notify(3);
     while (true) {
         IOS::Request* req = queue.receive();
-        req->reply(IPCRequest(req));
+        const s32 result = IPCRequest(req);
+        static u32 failCount = 0;
+        if (result != 0 && failCount < 40 &&
+            (req->cmd == IOS::Command::Ioctl ||
+             req->cmd == IOS::Command::Ioctlv)) {
+            failCount++;
+            const u32* args =
+                req->cmd == IOS::Command::Ioctlv
+                    ? reinterpret_cast<const u32*>(req->ioctlv.vec[0].data)
+                    : reinterpret_cast<const u32*>(req->ioctl.in);
+            DiscLog::Print("SD request %d/0x%02x refused: %d (first word %x)",
+                           int(req->cmd), unsigned(req->ioctl.cmd), int(result),
+                           unsigned(args != nullptr ? args[0] : 0));
+        }
+        req->reply(result);
     }
 }

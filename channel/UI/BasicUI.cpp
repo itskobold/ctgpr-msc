@@ -163,6 +163,11 @@ void BasicUI::DrawTitle()
         DebugPrint_Printf(8, 4, "   Your pack may be corrupted.  ");
         break;
 
+    case LaunchError::NoDiscImage:
+        DebugPrint_Printf(7, 4, "   Could not open the game's    ");
+        DebugPrint_Printf(8, 4, "          disc image.           ");
+        break;
+
     default:
         DebugPrint_Printf(7, 4, "Error not implemented!");
         break;

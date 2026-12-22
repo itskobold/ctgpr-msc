@@ -5,6 +5,7 @@
 
 #include "IPCLog.hpp"
 #include <Debug/Log.hpp>
+#include <EmuDI/EmuDI.hpp>
 #include <IOS/System.hpp>
 #include <cstring>
 
@@ -101,6 +102,14 @@ void IPCLog::HandleRequest(IOS::Request* req)
             System::SetTime(*reinterpret_cast<u32*>(req->ioctl.in),
                             *reinterpret_cast<u64*>(req->ioctl.in + 4));
             req->reply(IOSError::OK);
+            break;
+
+        case Log::IPCLogIoctl::SetDiscImage:
+            req->reply(
+                EmuDI::SetImagePath(reinterpret_cast<char*>(req->ioctl.in),
+                                    req->ioctl.in_len)
+                    ? IOSError::OK
+                    : IOSError::Invalid);
             break;
 
         default:

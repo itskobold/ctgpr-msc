@@ -141,6 +141,23 @@ bool DeviceMgr::DeviceInit(u32 devId)
     return false;
 }
 
+// A failed transfer used to disable the card until it was taken out. Some cards
+// fail one now and then, so try again, and restart the card if that's no help.
+static constexpr u32 SDCardTries = 5;
+
+u32 g_sdCardRetries = 0;
+
+static void RecoverSDCard(u32 failedTry)
+{
+    g_sdCardRetries++;
+    if (!SDCard::IsInserted())
+        return;
+
+    usleep(1000);
+    if (failedTry >= 2)
+        SDCard::Startup();
+}
+
 bool DeviceMgr::DeviceRead(u32 devId, void* data, u32 sector, u32 count)
 {
     ASSERT(devId < DeviceCount);
@@ -152,7 +169,15 @@ bool DeviceMgr::DeviceRead(u32 devId, void* data, u32 sector, u32 count)
     }
 
     if (std::holds_alternative<SDCard>(dev->disk)) {
-        auto ret = SDCard::ReadSectors(sector, count, data);
+        s32 ret = IOSError::OK;
+        dev->mutex.lock();
+        for (u32 i = 0; i < SDCardTries; i++) {
+            ret = SDCard::ReadSectors(sector, count, data);
+            if (ret == IOSError::OK)
+                break;
+            RecoverSDCard(i);
+        }
+        dev->mutex.unlock();
         if (ret == IOSError::OK)
             return true;
 
@@ -163,7 +188,10 @@ bool DeviceMgr::DeviceRead(u32 devId, void* data, u32 sector, u32 count)
 
     if (std::holds_alternative<USBStorage>(dev->disk)) {
         USBStorage& disk = std::get<USBStorage>(dev->disk);
-        if (disk.ReadSectors(sector, count, data))
+        dev->mutex.lock();
+        bool ret = disk.ReadSectors(sector, count, data);
+        dev->mutex.unlock();
+        if (ret)
             return true;
 
         SetError(devId);
@@ -197,8 +225,16 @@ bool DeviceMgr::DeviceWrite(u32 devId, const void* data, u32 sector, u32 count)
     }
 
     if (std::holds_alternative<SDCard>(dev->disk)) {
-        auto ret = SDCard::WriteSectors(sector, count, data);
-        if (ret == 0)
+        s32 ret = IOSError::OK;
+        dev->mutex.lock();
+        for (u32 i = 0; i < SDCardTries; i++) {
+            ret = SDCard::WriteSectors(sector, count, data);
+            if (ret == IOSError::OK)
+                break;
+            RecoverSDCard(i);
+        }
+        dev->mutex.unlock();
+        if (ret == IOSError::OK)
             return true;
 
         SetError(devId);
@@ -208,7 +244,10 @@ bool DeviceMgr::DeviceWrite(u32 devId, const void* data, u32 sector, u32 count)
 
     if (std::holds_alternative<USBStorage>(dev->disk)) {
         USBStorage& disk = std::get<USBStorage>(dev->disk);
-        if (disk.WriteSectors(sector, count, data))
+        dev->mutex.lock();
+        bool ret = disk.WriteSectors(sector, count, data);
+        dev->mutex.unlock();
+        if (ret)
             return true;
 
         SetError(devId);
@@ -504,7 +543,10 @@ void DeviceMgr::UpdateHandle(u32 devId)
         dev->error = false;
         dev->mounted = false;
 
-        FRESULT fret = f_unmount("0:");
+        char str[16] = "0:";
+        str[0] = devId + '0';
+
+        FRESULT fret = f_unmount(str);
         if (fret != FR_OK) {
             PRINT(IOS_DevMgr, ERROR, "Failed to unmount device %d: %d", devId,
                   fret);
@@ -606,7 +648,7 @@ void DeviceMgr::UpdateHandle(u32 devId)
                 m_devices[8].error = false;
                 UpdateHandle(8);
             }
-        } else {
+        } else if (std::holds_alternative<Blob>(dev->disk)) {
             Blob& blob = std::get<Blob>(dev->disk);
             bool dolret = blob.LaunchMainDOL(devId);
             if (!dolret) {

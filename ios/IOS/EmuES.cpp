@@ -5,6 +5,7 @@
 
 #include "EmuES.hpp"
 #include <CTGP/EmuHID.hpp>
+#include <EmuDI/DiscLog.hpp>
 #include <Debug/Log.hpp>
 #include <IOS/IPCLog.hpp>
 #include <IOS/Patch.hpp>
@@ -590,7 +591,16 @@ s32 ThreadEntry(void* arg)
     IPCLog::sInstance->Notify(2);
     while (true) {
         IOS::Request* req = queue.receive();
+        // The request's memory may be gone after an IOS reload
+        const bool isIoctlv = req->cmd == IOS::Command::Ioctlv;
+        const u32 esCmd = isIoctlv ? req->ioctlv.cmd : 0;
         auto ret = IPCRequest(req);
+        static u32 logCount = 0;
+        if (isIoctlv && logCount < 200) {
+            logCount++;
+            DiscLog::Flush();
+            DiscLog::Print("ES 0x%02x: %d", unsigned(esCmd), int(ret));
+        }
         if (req->cmd != IOS::Command::Ioctlv ||
             req->ioctlv.cmd != u32(ES::ESIoctl::LaunchTitle) ||
             ret != s32(ES::ESError::OK)) {

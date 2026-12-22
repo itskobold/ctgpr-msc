@@ -9,6 +9,7 @@
 #include <Debug/Log.hpp>
 #include <System/Hollywood.hpp>
 #include <System/Util.h>
+#include <cstdlib>
 #include <new>
 #include <ogc/cache.h>
 #include <stdio.h>
@@ -353,10 +354,26 @@ void IOSBoot::DebugLaunchReport()
 
 IOSBoot::IPCLog* IOSBoot::IPCLog::sInstance;
 
+bool IOSBoot::IPCLog::setDiscImage(const char* path)
+{
+    char input[256] ATTRIBUTE_ALIGN(32) = {};
+    const u32 length = strlen(path);
+    if (length >= sizeof(input))
+        return false;
+    memcpy(input, path, length);
+
+    if (logRM.ioctl(Log::IPCLogIoctl::SetDiscImage, input, length, nullptr,
+                    0) != IOSError::OK)
+        return false;
+
+    m_readyEventCount++; // The emulated drive
+    return true;
+}
+
 void IOSBoot::IPCLog::startGameIOS(void* dolData, u32 dolSize)
 {
     Queue<u32> eventWaitQueue(1);
-    setEventWaitingQueue(&eventWaitQueue, 5);
+    setEventWaitingQueue(&eventWaitQueue, m_readyEventCount);
     logRM.ioctl(Log::IPCLogIoctl::StartGameEvent, dolData, dolSize, nullptr, 0);
 
     // Invalidate this while we're waiting for IOS

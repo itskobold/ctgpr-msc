@@ -45,6 +45,16 @@
 	.section .stub
 	.global _start
 _start:
+	b       startup
+
+	// The Homebrew Channel and other loaders look for this magic, and write
+	// the program's arguments after it.
+	.ascii  "_arg"
+	.global stubArgv
+stubArgv:
+	.space  0x18 // struct __argv
+
+startup:
 	lis     r3, rvlStartup@h
 	andis.  r3, r3, 0x7FFF
 	ori     r3, r3, rvlStartup@l

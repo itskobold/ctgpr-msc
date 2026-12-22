@@ -178,6 +178,7 @@ struct DOL {
 };
 
 bool stubMode = false;
+u32 Blob::s_stubWords[2] = {};
 
 bool Blob::LaunchDOL(FIL* dolFile)
 {
@@ -284,6 +285,8 @@ bool Blob::LaunchMainDOL(u32 devId)
 
     // Some stub patches required for room sync
     const u32 stubBase = 0x4000;
+    s_stubWords[0] = read32(stubBase + 0x5E98);
+    s_stubWords[1] = read32(stubBase + 0x5EA0);
     write32(stubBase + 0x5E98, 0x4E800020);
     IOS_FlushDCache((void*)(stubBase + 0x5E98), 4);
     write32(stubBase + 0x5EA0, 0x4E800020);

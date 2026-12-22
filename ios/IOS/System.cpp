@@ -9,6 +9,7 @@
 #include <Debug/Log.hpp>
 #include <Disk/DeviceMgr.hpp>
 #include <Disk/SDCard.hpp>
+#include <EmuDI/EmuDI.hpp>
 #include <EmuSDIO/EmuSDIO.hpp>
 #include <FAT/ff.h>
 #include <IOS/EmuES.hpp>
@@ -301,9 +302,14 @@ s32 SystemThreadEntry([[maybe_unused]] void* arg)
     IPCLog::sInstance->WaitForStartRequest(&dolAddr, &dolSize);
     PRINT(IOS, INFO, "Starting up game IOS...");
 
+    if (EmuDI::IsEnabled())
+        PatchESForDI();
+
     PatchIOSOpen();
     // Last one must be after the start request
     new Thread(EmuSDIO::ThreadEntry, nullptr, nullptr, 0x2000, 80);
+    if (EmuDI::IsEnabled())
+        new Thread(EmuDI::ThreadEntry, nullptr, nullptr, 0x3000, 80);
 
     PRINT(IOS, INFO, "DOL size: %u", dolSize);
     System::s_dolData = IOS::Alloc(dolSize);
@@ -321,7 +327,6 @@ s32 SystemThreadEntry([[maybe_unused]] void* arg)
     IPCLog::sInstance->Notify(4);
 
     // new Thread(EmuFS::ThreadEntry, nullptr, nullptr, 0x2000, 80);
-    // new Thread(EmuDI::ThreadEntry, nullptr, nullptr, 0x2000, 80);
 
     return 0;
 }

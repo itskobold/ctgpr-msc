@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "LzmaDec.h"
+#include "bootargs.h"
 #include "sections.h"
 #include <ogc/cache.h>
 #include <stdio.h>
@@ -12,6 +13,20 @@
 
 typedef unsigned char u8;
 typedef unsigned int u32;
+
+#define STUB_ARGV_MAGIC 0x5F617267 // "_arg"
+
+// As in libogc
+typedef struct {
+    u32 magic;
+    char* commandLine;
+    u32 length;
+    int argc;
+    char** argv;
+    char** endArgv;
+} StubArgv;
+
+extern volatile StubArgv stubArgv;
 
 extern const u8 channel_dol_lzma[];
 extern u32 channel_dol_lzma_end;
@@ -132,9 +147,56 @@ void InitExceptionHandlers()
     EXCEPTION_HANDLER_ASM(0x300); // 1700
 }
 
+// Find "disc=<path>" in the arguments, which end with a NUL each, and keep the
+// path where the channel can read it.
+static void saveBootArgs()
+{
+    static const char option[] = "disc=";
+    BootArgs* bootArgs = (BootArgs*)BOOT_ARGS_ADDR;
+    const char* line = stubArgv.commandLine;
+    const u32 length = stubArgv.length;
+
+    bootArgs->magic = 0;
+
+    if (stubArgv.magic == STUB_ARGV_MAGIC && (u32)line >= 0x80000000 &&
+        (u32)line < 0x94000000 && length < 0x10000) {
+        u32 pos = 0;
+        while (pos < length) {
+            u32 match = 0;
+            while (match < sizeof(option) - 1 && pos + match < length &&
+                   line[pos + match] == option[match])
+                match++;
+
+            if (match == sizeof(option) - 1) {
+                u32 i = 0;
+                pos += match;
+                while (pos + i < length && line[pos + i] != 0 &&
+                       i < sizeof(bootArgs->discImage) - 1) {
+                    bootArgs->discImage[i] = line[pos + i];
+                    i++;
+                }
+                bootArgs->discImage[i] = 0;
+                bootArgs->magic = BOOT_ARGS_MAGIC;
+                break;
+            }
+
+            while (pos < length && line[pos] != 0)
+                pos++;
+            pos++;
+        }
+    }
+
+    // The channel installer gets a copy of this stub, which must not keep them.
+    stubArgv.magic = 0;
+    stubArgv.commandLine = 0;
+    stubArgv.length = 0;
+    stubArgv.argc = 0;
+}
+
 __attribute__((noreturn)) void load()
 {
     InitExceptionHandlers();
+    saveBootArgs();
 
     clearWords(&__bss_start, ((u32)&__bss_end - (u32)&__bss_start) / 32);
 

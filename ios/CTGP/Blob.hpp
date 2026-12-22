@@ -26,6 +26,9 @@ public:
     bool LaunchMainDOL(u32 devId);
 
 public:
+    // What LaunchMainDOL's stub patches replaced
+    static u32 s_stubWords[2];
+
     bool m_mounted;
 
     FIL m_fil ATTRIBUTE_ALIGN(32);

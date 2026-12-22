@@ -84,3 +84,4 @@ name:;                                                                         \
     DEF_SYSCALL( IOS_SetPPCACRPerms,          0x54 )
     DEF_SYSCALL( IOS_SetIpcAccessRights,      0x59 )
     DEF_SYSCALL( IOS_LaunchRM,                0x5A )
+    DEF_SYSCALL( IOS_DestroyKey,              0x5C )

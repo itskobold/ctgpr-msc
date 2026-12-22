@@ -40,6 +40,7 @@ enum class IPCLogIoctl {
     RegisterPrintHook,
     StartGameEvent,
     SetTime,
+    SetDiscImage,
 };
 
 enum class IPCLogReply {

@@ -11,4 +11,5 @@ enum class LaunchError {
     NoCTGPR, // The inserted SD card does not contain CTGP-R
     CTGPCorrupt, // Could not load CTGP-R, the pack may be corrupted
     SDCardErr, // The inserted SD card could not be read
+    NoDiscImage, // The game's disc image could not be opened
 };

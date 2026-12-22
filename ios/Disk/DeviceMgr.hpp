@@ -15,6 +15,9 @@
 #include <cstring>
 #include <variant>
 
+// Failed SD card transfers that were tried again
+extern u32 g_sdCardRetries;
+
 class DeviceMgr
 {
 public:
@@ -24,6 +27,7 @@ public:
     ~DeviceMgr();
 
     static constexpr u32 DeviceCount = 9;
+    static constexpr u32 BlobDevice = 8;
 
     bool IsInserted(u32 devId);
     bool IsMounted(u32 devId);
@@ -60,6 +64,8 @@ private:
     struct DeviceHandle {
         std::variant<NullDevice, SDCard, USBStorage, Blob> disk;
         FATFS fs;
+        // CTGP-R's SD access and the disc image come from different threads.
+        Mutex mutex;
 
         bool enabled;
         bool inserted;

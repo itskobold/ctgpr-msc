@@ -5,6 +5,8 @@
 
 #include "Patch.hpp"
 #include <Debug/Log.hpp>
+#include <EmuDI/DiscLog.hpp>
+#include <EmuDI/EmuDI.hpp>
 #include <IOS/Syscalls.h>
 #include <IOS/System.hpp>
 #include <System/Config.hpp>
@@ -16,6 +18,8 @@
 u32 ipcThreadPtr = 0;
 u32 verifyPubKeyFuncPtr = 0;
 bool skipSignCheck = false;
+u32 esCallerPatchCount = 0;
+u32 esKeyPatchCount = 0;
 
 // clang-format off
 ATTRIBUTE_TARGET(arm)
@@ -23,6 +27,46 @@ ATTRIBUTE_NOINLINE
 ASM_FUNCTION(void InvalidateICacheLine(u32 addr),
     // r0 = addr
     mcr     p15, 0, r0, c7, c5, 1;
+    bx      lr
+)
+
+// Write a changed code line to memory and drop it from the instruction cache
+ATTRIBUTE_TARGET(arm)
+ATTRIBUTE_NOINLINE
+ASM_FUNCTION(static void SyncCodeLine(u32 addr),
+    // r0 = addr
+    mcr     p15, 0, r0, c7, c10, 1;
+    mov     r1, #0;
+    mcr     p15, 0, r1, c7, c10, 4;
+    mcr     p15, 0, r0, c7, c5, 1;
+    bx      lr
+)
+
+// Returns the previous value
+ATTRIBUTE_TARGET(arm)
+ATTRIBUTE_NOINLINE
+ASM_FUNCTION(static u32 SetDomainAccess(u32 access),
+    // r0 = access
+    mrc     p15, 0, r1, c3, c0, 0;
+    mcr     p15, 0, r0, c3, c0, 0;
+    mov     r0, r1;
+    bx      lr
+)
+
+ATTRIBUTE_TARGET(arm)
+ATTRIBUTE_NOINLINE
+ASM_FUNCTION(static u32 DisableIRQ(),
+    mrs     r0, cpsr;
+    orr     r1, r0, #0xC0;
+    msr     cpsr_c, r1;
+    bx      lr
+)
+
+ATTRIBUTE_TARGET(arm)
+ATTRIBUTE_NOINLINE
+ASM_FUNCTION(static void RestoreIRQ(u32 cpsr),
+    // r0 = cpsr
+    msr     cpsr_c, r0;
     bx      lr
 )
 
@@ -49,6 +93,7 @@ extern "C" char* IOSOpenStrncpy(char* dest, const char* src, u32 num, s32 pid)
     }
 
     strncpy(g_iosOpenStr, src, num);
+    DiscLog::NoteOpen(src);
 
     if (src[0] != '/') {
         if (src[0] == '$' || src[0] == '~') {
@@ -75,11 +120,13 @@ extern "C" char* IOSOpenStrncpy(char* dest, const char* src, u32 num, s32 pid)
             dest[0] = '$';
             return dest;
         }
-        if (!strncmp(src, "/dev/di", 7)) {
-            dest[0] = '~';
-        }
 #endif
         if (!strcmp(src, "/dev/es")) {
+            dest[0] = '~';
+            return dest;
+        }
+
+        if (!strcmp(src, "/dev/di") && EmuDI::IsEnabled()) {
             dest[0] = '~';
             return dest;
         }
@@ -219,6 +266,56 @@ void PatchIOSOpen()
     }
 
     PRINT(IOS, ERROR, "Could not find IOS_Open instruction to patch");
+}
+
+// ES's code in IOS58, where the ES process sees it
+static constexpr u32 ESCodeStart = 0x20100000;
+static constexpr u32 ESCodeEnd = 0x2010C100;
+
+/*
+ * ES_DIVerify makes the running program the disc's title, which gives it the
+ * game's save data. ES only takes it from the DI process (PID 3), and gives
+ * the title key to that process. We stand in for DI from PID 0.
+ * Friivolution makes the same two changes for its own process.
+ * Must run in system mode.
+ */
+void PatchESForDI()
+{
+    u32 callerAddr = 0, keyAddr = 0;
+
+    // The memory is another process's, and the kernel would take the access
+    // away again on a thread switch.
+    const u32 irq = DisableIRQ();
+    const u32 domains = SetDomainAccess(0xFFFFFFFF);
+
+    for (u32 addr = ESCodeStart; addr < ESCodeEnd; addr += 2) {
+        // cmp r0, #3; bne fail
+        if (read16(addr) == 0x2803 && read16(addr + 2) == 0xD123) {
+            callerAddr = addr + 2;
+            esCallerPatchCount++;
+        }
+
+        // ldr r2, [sp, #0x58]; ldr r0, [r2]; mov r1, #(1 << 3);
+        // bl IOSC_SetOwnership; sub r4, r0, #0; bne fail
+        if (read16(addr) == 0x9A16 && read16(addr + 2) == 0x6810 &&
+            read16(addr + 4) == 0x2108 && read16(addr + 10) == 0x1E04 &&
+            read16(addr + 12) == 0xD14E) {
+            keyAddr = addr + 4;
+            esKeyPatchCount++;
+        }
+    }
+
+    if (esCallerPatchCount == 1) {
+        write16(callerAddr, 0x46C0); // nop
+        SyncCodeLine(callerAddr);
+    }
+    if (esKeyPatchCount == 1) {
+        write16(keyAddr, 0x2109); // mov r1, #(1 << 3 | 1 << 0)
+        SyncCodeLine(keyAddr);
+    }
+
+    SetDomainAccess(domains);
+    RestoreIRQ(irq);
 }
 
 static bool CheckImportKeyFunction(u32 addr)
