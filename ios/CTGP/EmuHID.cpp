@@ -10,7 +10,6 @@
 
 #include <Debug/Log.hpp>
 #include <Disk/USB.hpp>
-#include <EmuDI/DiscLog.hpp>
 #include <IOS/IPCLog.hpp>
 #include <System/OS.hpp>
 #include <algorithm>
@@ -199,14 +198,6 @@ s32 EmuHID::ThreadEntry([[maybe_unused]] void* arg)
     IPCLog::sInstance->Notify(1);
     while (true) {
         IOS::Request* req = hidQueue.receive();
-
-        static u32 logCount = 0;
-        if (req != &s_cbReq && req->cmd != IOS::Command::Open &&
-            req->cmd != IOS::Command::Close && logCount < 60) {
-            logCount++;
-            DiscLog::Print("HID %d/0x%02x, %u known", int(req->cmd),
-                           unsigned(req->ioctl.cmd), unsigned(s_deviceCount));
-        }
         IPCRequest(req);
     }
 }

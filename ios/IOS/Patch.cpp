@@ -5,7 +5,6 @@
 
 #include "Patch.hpp"
 #include <Debug/Log.hpp>
-#include <EmuDI/DiscLog.hpp>
 #include <EmuDI/EmuDI.hpp>
 #include <IOS/Syscalls.h>
 #include <IOS/System.hpp>
@@ -93,7 +92,6 @@ extern "C" char* IOSOpenStrncpy(char* dest, const char* src, u32 num, s32 pid)
     }
 
     strncpy(g_iosOpenStr, src, num);
-    DiscLog::NoteOpen(src);
 
     if (src[0] != '/') {
         if (src[0] == '$' || src[0] == '~') {

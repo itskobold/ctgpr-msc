@@ -208,7 +208,6 @@ static s32 ExecuteCommand(SDIORequest req, void* rwBuffer, u32 rwBufferLen,
 
         const bool ok = DeviceMgr::sInstance->DeviceRead(
             EmuSDIO::g_emuDevId, rwBuffer, req.arg, req.blkCnt);
-        DiscLog::NoteTransfer(false, req.arg, req.blkCnt, ok);
         if (!ok)
             return RET_FAIL;
 
@@ -232,7 +231,6 @@ static s32 ExecuteCommand(SDIORequest req, void* rwBuffer, u32 rwBufferLen,
 
         const bool ok = DeviceMgr::sInstance->DeviceWrite(
             EmuSDIO::g_emuDevId, rwBuffer, req.arg, req.blkCnt);
-        DiscLog::NoteTransfer(true, req.arg, req.blkCnt, ok);
         if (!ok)
             return RET_FAIL;
 

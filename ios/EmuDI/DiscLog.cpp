@@ -45,8 +45,6 @@ static u32 s_pos = 0;
 static Mutex* s_mutex = nullptr;
 static bool s_dirty = false;
 
-static void PrintLocked(const char* format, ...)
-    __attribute__((format(printf, 1, 2)));
 static char s_buffer[SectorSize] ATTRIBUTE_ALIGN(32);
 
 static bool WriteSector()
@@ -113,90 +111,12 @@ static u32 Now()
 #endif
 }
 
-// Consecutive card transfers are joined
-struct Transfer {
-    u32 sector;
-    u32 count;
-    u32 requests;
-    u32 start;
-    u32 end;
-    bool write;
-    bool ok;
-};
-static constexpr u32 TransferCount = 256;
-static constexpr u32 OpenCount = 32;
-static constexpr u32 JoinGap = 50; // ms
-static Transfer s_transfers[TransferCount];
-static volatile u32 s_transferEnd = 0;
-static u32 s_transferStart = 0;
-static char s_opens[OpenCount][40];
-static u32 s_openTimes[OpenCount];
-static volatile u32 s_openEnd = 0;
-static u32 s_openStart = 0;
-
-// Called from the kernel
-void NoteOpen(const char* path)
-{
-    char* out = s_opens[s_openEnd % OpenCount];
-    u32 i = 0;
-    for (; i < sizeof(s_opens[0]) - 1 && path[i] != 0; i++)
-        out[i] = path[i];
-    out[i] = 0;
-    s_openTimes[s_openEnd % OpenCount] = Now();
-    s_openEnd = s_openEnd + 1;
-}
-
-void NoteTransfer(bool write, u32 sector, u32 count, bool ok)
-{
-    const u32 now = Now();
-    if (s_transferEnd != s_transferStart) {
-        Transfer& last = s_transfers[(s_transferEnd - 1) % TransferCount];
-        if (last.write == write && last.ok == ok &&
-            last.sector + last.count == sector && now - last.end < JoinGap) {
-            last.count += count;
-            last.requests++;
-            last.end = now;
-            return;
-        }
-    }
-    s_transfers[s_transferEnd % TransferCount] = {sector, count, 1,
-                                                  now,    now,   write,
-                                                  ok};
-    s_transferEnd = s_transferEnd + 1;
-
-    // Called with no locks held, so this can write
-    if (s_transferEnd - s_transferStart > TransferCount * 3 / 4)
-        Flush();
-}
-
 void Flush()
 {
     if (!s_open)
         return;
 
     s_mutex->lock();
-    if (s_openEnd - s_openStart > OpenCount)
-        s_openStart = s_openEnd - OpenCount;
-    while (s_openStart != s_openEnd) {
-        PrintLocked("  open %u %s",
-                    unsigned(s_openTimes[s_openStart % OpenCount]),
-                    s_opens[s_openStart % OpenCount]);
-        s_openStart++;
-    }
-
-    if (s_transferEnd - s_transferStart > TransferCount) {
-        PrintLocked("(%u transfers not listed)",
-                    unsigned(s_transferEnd - s_transferStart - TransferCount));
-        s_transferStart = s_transferEnd - TransferCount;
-    }
-    while (s_transferStart != s_transferEnd) {
-        const Transfer t = s_transfers[s_transferStart % TransferCount];
-        s_transferStart++;
-        PrintLocked("  %c %u-%u %x+%x in %u%s", t.write ? 'W' : 'R',
-                    unsigned(t.start), unsigned(t.end), unsigned(t.sector),
-                    unsigned(t.count), unsigned(t.requests),
-                    t.ok ? "" : " FAILED");
-    }
     if (s_open && s_dirty) {
         s_dirty = false;
         if (!WriteSector())
@@ -236,14 +156,6 @@ static void VPrintLocked(const char* format, va_list args)
     memcpy(s_buffer + s_pos, line, len);
     s_pos += len;
     s_dirty = true;
-}
-
-static void PrintLocked(const char* format, ...)
-{
-    va_list args;
-    va_start(args, format);
-    VPrintLocked(format, args);
-    va_end(args);
 }
 
 void Print(const char* format, ...)

@@ -9,6 +9,7 @@
 #include "DiscLog.hpp"
 #include "VirtualDisc.hpp"
 #include <CTGP/Blob.hpp>
+#include <CTGP/LoadScreen.hpp>
 #include <DVD/DI.hpp>
 #include <Disk/DeviceMgr.hpp>
 #include <IOS/IPCLog.hpp>
@@ -585,6 +586,10 @@ s32 ThreadEntry([[maybe_unused]] void* arg)
                            unsigned(Blob::s_stubWords[1]));
             first = false;
         }
+        LoadScreen::Note(LoadScreen::Event::DriveCommand);
+        if (req->cmd == IOS::Command::Ioctl &&
+            DIIoctl(req->ioctl.cmd) == DIIoctl::Reset)
+            LoadScreen::Note(LoadScreen::Event::DriveReset);
         ret = HandleRequest(req);
         LogReply(req, ret);
         req->reply(ret);

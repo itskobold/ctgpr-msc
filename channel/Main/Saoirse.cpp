@@ -163,8 +163,7 @@ void LaunchTrampoline(u32 entry);
 void LaunchGame()
 {
 #ifndef DISABLE_UI
-    VIDEO_SetBlack(true);
-    VIDEO_Flush();
+    // The loading bar stays on the screen until CTGP-R sets up its own picture
     VIDEO_WaitVSync();
 #endif
 

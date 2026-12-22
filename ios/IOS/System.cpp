@@ -10,6 +10,7 @@
 #include <Disk/DeviceMgr.hpp>
 #include <Disk/SDCard.hpp>
 #include <EmuDI/EmuDI.hpp>
+#include <CTGP/LoadScreen.hpp>
 #include <EmuSDIO/EmuSDIO.hpp>
 #include <FAT/ff.h>
 #include <IOS/EmuES.hpp>
@@ -310,6 +311,8 @@ s32 SystemThreadEntry([[maybe_unused]] void* arg)
     new Thread(EmuSDIO::ThreadEntry, nullptr, nullptr, 0x2000, 80);
     if (EmuDI::IsEnabled())
         new Thread(EmuDI::ThreadEntry, nullptr, nullptr, 0x3000, 80);
+
+    new Thread(LoadScreen::ThreadEntry, nullptr, nullptr, 0x1000, 30);
 
     PRINT(IOS, INFO, "DOL size: %u", dolSize);
     System::s_dolData = IOS::Alloc(dolSize);

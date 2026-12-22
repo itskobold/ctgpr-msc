@@ -6,6 +6,7 @@
 #include "BasicUI.hpp"
 #include <Main/LaunchState.hpp>
 #include <Main/Saoirse.hpp>
+#include <System/LoadBar.hpp>
 #include <UI/Input.hpp>
 #include <UI/debugPrint.h>
 #include <cstdio>
@@ -58,7 +59,10 @@ void BasicUI::InitVideo()
     console_init(m_xfbConsole, 20, 20, m_rmode->fbWidth, m_rmode->xfbHeight,
                  m_rmode->fbWidth * VI_DISPLAY_PIX_SZ);
 #endif
-    m_xfbUI = MEM_K0_TO_K1(SYS_AllocateFramebuffer(m_rmode));
+    // Somewhere that CTGP-R leaves alone at first, see LoadBar.hpp
+    if (u32(SYS_GetArena2Hi()) > (LoadBar::ScreenAddr | 0x80000000))
+        SYS_SetArena2Hi((void*)(LoadBar::ScreenAddr | 0x80000000));
+    m_xfbUI = (void*)(LoadBar::ScreenAddr | 0xC0000000);
 
     // Configure render mode.
     VIDEO_Configure(m_rmode);
@@ -82,6 +86,31 @@ void BasicUI::InitVideo()
 
     // Draw text to the screen.
     DebugPrint_Init(m_xfbUI, m_rmode->fbWidth, m_rmode->xfbHeight);
+    DrawLoadBar();
+}
+
+void BasicUI::DrawLoadBar()
+{
+    const u32 stride = m_rmode->fbWidth * VI_DISPLAY_PIX_SZ;
+    constexpr u32 Top = 240;
+
+    DebugPrint_Printf(6, 13, "Loading CTGP-R");
+    for (u32 y = 0; y < LoadBar::Height; y++) {
+        auto line =
+            LoadBar::Line(LoadBar::ScreenAddr | 0xC0000000, stride, Top, y);
+        for (u32 x = 0; x < LoadBar::Width; x++)
+            line[x] = LoadBar::Pixel(x, y, LoadBar::Progress::StartSteps);
+    }
+
+    // For the IOS module, which goes on from here
+    auto info = reinterpret_cast<volatile LoadBar::Info*>(LoadBar::InfoAddr |
+                                                          0xC0000000);
+    info->stride = stride;
+    info->lines = m_rmode->xfbHeight;
+    info->top = Top;
+    info->timing[0] = read16(0xCC002004) << 16 | read16(0xCC002006);
+    info->timing[1] = read16(0xCC002008) << 16 | read16(0xCC00200A);
+    info->magic = LoadBar::InfoMagic;
 }
 
 void BasicUI::Loop()
@@ -145,6 +174,12 @@ void BasicUI::DrawTitle()
 
     Input::sInstance->Init();
 
+    static bool cleared = false;
+    if (!cleared) {
+        cleared = true;
+        ClearScreen(); // The loading bar, which then stops by itself
+    }
+
     DebugPrint_Printf(2, 1, "CTGP-R MSC v1.0");
 
     switch (LaunchState::Get()->Error.state) {
@@ -164,8 +199,8 @@ void BasicUI::DrawTitle()
         break;
 
     case LaunchError::NoDiscImage:
-        DebugPrint_Printf(7, 4, "   Could not open the game's    ");
-        DebugPrint_Printf(8, 4, "          disc image.           ");
+        DebugPrint_Printf(7, 4, "     Could not open the game    ");
+        DebugPrint_Printf(8, 4, "            backup.             ");
         break;
 
     default:

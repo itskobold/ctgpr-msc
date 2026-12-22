@@ -14,9 +14,7 @@ namespace DiscLog
 
 void Open(u32 devId);
 
-// Notes kept in memory until Flush, for places that can't write to the card
-void NoteOpen(const char* path);
-void NoteTransfer(bool write, u32 sector, u32 count, bool ok);
+// Write what's still in memory
 void Flush();
 
 void Print(const char* format, ...) __attribute__((format(printf, 1, 2)));

@@ -26,6 +26,10 @@ If a clean IOS58 v6176 is installed in slot 200 (as for Friivolution), it's used
 
 To get a log, put a file called `ctgpr-disc.log` with some size (16 KB is plenty) at the top of the SD card. It's overwritten in place at each start, and never grows.
 
+## Loading bar
+
+A loading bar is shown until CTGP-R's menu appears. While CTGP-R starts, the bar is drawn on CTGP-R's own pictures, but only while those are empty. Their usual place in memory is that of CTGP-R 1.03.1196; if an update moves them, the bar looks for them, which may take a second or two.
+
 ## License
 
 All code in this repository is licensed under the MIT license unless stated otherwise in an individual file header. The full text of the license can be found in the 'LICENSE' file.

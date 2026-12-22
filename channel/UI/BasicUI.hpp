@@ -36,6 +36,7 @@ private:
 
     void ClearScreen();
     void DrawTitle();
+    void DrawLoadBar();
     OptionStatus GetOptionStatus(OptionType opt);
     void DrawOptions();
     void UpdateOptions();
